@@ -36,16 +36,16 @@
   header{padding:18px 20px 12px}
   .ver{font-size:11px; font-weight:300; color:var(--muted); opacity:.75; margin-left:8px; vertical-align:baseline}
   /* окно загрузки */
-  .ld-ov{position:fixed; inset:0; background:rgba(10,14,22,.45); display:none; align-items:center; justify-content:center; z-index:9999; padding:20px}
+  .ld-ov{position:fixed; inset:0; background:rgba(10,14,22,.45); display:flex; align-items:center; justify-content:center; z-index:9999; padding:20px}
   .ld-box{background:var(--card); border:1px solid var(--line); border-radius:14px; width:100%; max-width:420px; padding:22px 24px; box-shadow:0 12px 40px rgba(0,0,0,.25)}
   .ld-title{display:flex; align-items:center; gap:10px; font-weight:600; font-size:16px; margin-bottom:14px}
   .ld-spin{width:18px; height:18px; border:2.5px solid var(--line); border-top-color:var(--accent); border-radius:50%; animation:ldspin .8s linear infinite; flex:none}
   @keyframes ldspin{to{transform:rotate(360deg)}}
   .ld-steps{list-style:none; margin:0 0 14px; padding:0; display:flex; flex-direction:column; gap:8px}
   .ld-steps li{display:flex; gap:10px; align-items:baseline; font-size:14px; color:var(--muted)}
-  .ld-steps li .ic{width:16px; text-align:center; flex:none}
-  .ld-steps li.run{color:var(--ink)}
-  .ld-steps li.done{color:var(--ink)} .ld-steps li.done .ic{color:var(--ok)}
+  .ld-steps li .ld-ic{width:16px; text-align:center; flex:none}
+  .ld-steps li.s-run{color:var(--ink)}
+  .ld-steps li.s-done{color:var(--ink)} .ld-steps li.s-done .ic{color:var(--ok)}
   .ld-steps li .dt{margin-left:auto; font-size:12px; color:var(--muted); white-space:nowrap}
   .ld-bar{height:6px; border-radius:6px; background:var(--chip); overflow:hidden; position:relative}
   .ld-bar i{display:block; height:100%; width:0; background:var(--accent); border-radius:6px; transition:width .25s}
@@ -171,7 +171,7 @@
   <div class="state" id="state">Загрузка изделий…</div>
   <div class="ld-ov" id="ldOv"><div class="ld-box">
     <div class="ld-title"><span class="ld-spin"></span><span>Загружаем изделия…</span></div>
-    <ul class="ld-steps" id="ldSteps"></ul>
+    <ul class="ld-steps" id="ldSteps"><li class="s-run"><span class="ld-ic">●</span><span>Подключаемся к Planfix…</span><span class="dt"></span></li></ul>
     <div class="ld-bar ind" id="ldBar"><i></i></div>
     <div class="ld-foot"><span id="ldHint"></span><span id="ldTime">0 с</span></div>
   </div></div>
@@ -188,7 +188,7 @@
 /* ============================================================
    НАСТРОЙКИ
    ============================================================ */
-const APP_VERSION = "2.1.0 · 19.11.2026";
+const APP_VERSION = "2.1.1 · 19.11.2026";
 
 const CONFIG = {
   BASE:  "https://whb.planfix.ru/rest",
@@ -304,7 +304,7 @@ const LD = {
   },
   draw(){
     $("ldSteps").innerHTML = this.steps.map(x =>
-      `<li class="${x.st}"><span class="ic">${x.st === "done" ? "✓" : x.st === "run" ? "●" : "○"}</span><span>${esc(x.label)}</span><span class="dt">${esc(x.dt)}</span></li>`
+      `<li class="s-${x.st}"><span class="ld-ic">${x.st === "done" ? "✓" : x.st === "run" ? "●" : "○"}</span><span>${esc(x.label)}</span><span class="dt">${esc(x.dt)}</span></li>`
     ).join("");
     const run = this.steps.find(x => x.st === "run");
     const bar = $("ldBar");
@@ -702,12 +702,13 @@ $("go").addEventListener("click", async () => {
 // старт
 (async () => {
   const __t0 = performance.now();
-  LD.show(); LD.add("task", "Читаем задачу"); LD.add("move", "Загружаем остатки по цеху");
-  LD.set("task", "run"); LD.set("move", "run", "0 записей", 0, 0);
+  LD.show(); LD.add("place", "Определяем цех"); LD.add("task", "Читаем задачу"); LD.add("move", "Загружаем остатки по цеху");
+  LD.set("place", "run");
   try{
     if (!forcedStore){ $("state").textContent = "Не указано место (?store=) — для этого источника обязательно"; return; }
     const locId = await resolveLocationId(forcedStore);
     if (!locId){ $("state").textContent = "Место не найдено: " + forcedStore; return; }
+    LD.set("place", "done"); LD.set("task", "run"); LD.set("move", "run", "0 записей", 0, 0);
 
     const [entries, existing] = await Promise.all([
       loadMovementForLocation(locId).then(r => { LD.set("move", "done", r.length + " записей"); return r; }),
