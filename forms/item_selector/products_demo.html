@@ -139,7 +139,7 @@
   <header>
     <div class="head-row">
       <div class="titlebox">
-        <h1>Отбор изделий<span class="ver" id="verBadge"></span></h1>
+        <h1><span id="ttl">Отбор изделий</span><span class="ver" id="verBadge"></span></h1>
         <div class="sub">
           <span id="taskLabel">Задача: —</span>
         </div>
@@ -188,7 +188,7 @@
 /* ============================================================
    НАСТРОЙКИ
    ============================================================ */
-const APP_VERSION = "2.1.1 · 19.11.2026";
+const APP_VERSION = "2.1.2 · 19.11.2026";
 
 const CONFIG = {
   BASE:  "https://whb.planfix.ru/rest",
@@ -281,13 +281,13 @@ function parseMove(name){
 function setHeader(name){
   if (MODE === "ship"){
     const m = String(name || "").match(/Отгрузк[аи]\s*№?\s*(\d+)/i);
-    if (m) document.querySelector("header h1").innerHTML = "Отгрузка №<b>" + esc(m[1]) + "</b>";
+    if (m) $("ttl").innerHTML = "Отгрузка №<b>" + esc(m[1]) + "</b>";
     $("taskLabel").innerHTML = "клиенту <b>" + esc(SHIP_CTX.contactName || "— не указан —") + "</b> · только «Готовое»";
     return;
   }
   const p = parseMove(name);
   if (!p.num && !p.from && !p.to) return;
-  if (p.num) document.querySelector("header h1").innerHTML = "Перемещение №<b>" + esc(p.num) + "</b>";
+  if (p.num) $("ttl").innerHTML = "Перемещение №<b>" + esc(p.num) + "</b>";
   if (p.from || p.to) $("taskLabel").innerHTML = "из <b>" + esc(p.from) + "</b> в <b>" + esc(p.to) + "</b>";
 }
 
