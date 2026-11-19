@@ -34,6 +34,24 @@
     display:flex; flex-direction:column;
   }
   header{padding:18px 20px 12px}
+  .ver{font-size:11px; font-weight:300; color:var(--muted); opacity:.75; margin-left:8px; vertical-align:baseline}
+  /* окно загрузки */
+  .ld-ov{position:fixed; inset:0; background:rgba(10,14,22,.45); display:none; align-items:center; justify-content:center; z-index:9999; padding:20px}
+  .ld-box{background:var(--card); border:1px solid var(--line); border-radius:14px; width:100%; max-width:420px; padding:22px 24px; box-shadow:0 12px 40px rgba(0,0,0,.25)}
+  .ld-title{display:flex; align-items:center; gap:10px; font-weight:600; font-size:16px; margin-bottom:14px}
+  .ld-spin{width:18px; height:18px; border:2.5px solid var(--line); border-top-color:var(--accent); border-radius:50%; animation:ldspin .8s linear infinite; flex:none}
+  @keyframes ldspin{to{transform:rotate(360deg)}}
+  .ld-steps{list-style:none; margin:0 0 14px; padding:0; display:flex; flex-direction:column; gap:8px}
+  .ld-steps li{display:flex; gap:10px; align-items:baseline; font-size:14px; color:var(--muted)}
+  .ld-steps li .ic{width:16px; text-align:center; flex:none}
+  .ld-steps li.run{color:var(--ink)}
+  .ld-steps li.done{color:var(--ink)} .ld-steps li.done .ic{color:var(--ok)}
+  .ld-steps li .dt{margin-left:auto; font-size:12px; color:var(--muted); white-space:nowrap}
+  .ld-bar{height:6px; border-radius:6px; background:var(--chip); overflow:hidden; position:relative}
+  .ld-bar i{display:block; height:100%; width:0; background:var(--accent); border-radius:6px; transition:width .25s}
+  .ld-bar.ind i{width:35%; position:absolute; animation:ldind 1.2s ease-in-out infinite}
+  @keyframes ldind{0%{left:-35%}100%{left:100%}}
+  .ld-foot{display:flex; justify-content:space-between; margin-top:8px; font-size:12px; color:var(--muted)}
   h1{font-size:18px; margin:0 0 4px}
   .sub{color:var(--muted); font-size:13px; display:flex; gap:8px; align-items:center; flex-wrap:wrap}
   .badge{font-size:11px; padding:2px 8px; border-radius:20px; background:var(--chip); color:var(--muted); font-weight:600}
@@ -121,11 +139,9 @@
   <header>
     <div class="head-row">
       <div class="titlebox">
-        <h1>Отбор изделий</h1>
+        <h1>Отбор изделий<span class="ver" id="verBadge"></span></h1>
         <div class="sub">
           <span id="taskLabel">Задача: —</span>
-          <span class="badge" id="modeBadge">…</span>
-          <span class="badge src" id="verBadge"></span>
         </div>
       </div>
       <div class="ms" id="msDeal" style="display:none">
@@ -153,6 +169,12 @@
 
   <ul class="list" id="list"></ul>
   <div class="state" id="state">Загрузка изделий…</div>
+  <div class="ld-ov" id="ldOv"><div class="ld-box">
+    <div class="ld-title"><span class="ld-spin"></span><span>Загружаем изделия…</span></div>
+    <ul class="ld-steps" id="ldSteps"></ul>
+    <div class="ld-bar ind" id="ldBar"><i></i></div>
+    <div class="ld-foot"><span id="ldHint"></span><span id="ldTime">0 с</span></div>
+  </div></div>
   <div class="perf" id="perf"></div>
 
   <div class="msg" id="msg"></div>
@@ -166,7 +188,7 @@
 /* ============================================================
    НАСТРОЙКИ
    ============================================================ */
-const APP_VERSION = "2.0.1 · 09.10.2026";
+const APP_VERSION = "2.1.0 · 19.11.2026";
 
 const CONFIG = {
   BASE:  "https://whb.planfix.ru/rest",
@@ -188,7 +210,14 @@ const CONFIG = {
   WRITE_DATATAG_ID: 4040,   // аналитика "Отгружаемые изделия" (записываем сюда по «Готово»)
   DT_ITEM_TASK: 18098,      // "Изделие (задача)" — Task-поле, пишем id задачи-изделия напрямую (справочник 7090 не нужен)
   DT_SHIPPED:   17832,      // "Отгружено" (Number)
-  DT_DEAL:      18100       // "Сделка" — Task-поле, пишем id сделки; для строк «Без сделки» не заполняем
+  DT_DEAL:      18100,      // "Сделка" — Task-поле, пишем id сделки; для строк «Без сделки» не заполняем
+
+  // режимы по шаблону задачи: Перемещение (между цехами/складами) — как раньше;
+  // Отгрузка (клиенту) — только «Готовое» по сделкам контрагента задачи, из цеха задачи
+  TPL_SHIPMENT: 21834,      // шаблон «Отгрузка»
+  F_PRODUCT_STATE: 85840,   // Изделие.Состояние (справочник 7112)
+  STATE_READY: "3",         // запись 3 = «Готовое»
+  F_DEAL_CONTRACTOR: 85674  // Сделка.Контрагент сделки (Contact)
 };
 
 /* ============================================================
@@ -201,8 +230,6 @@ const forcedStore = qs.get("store") || "";   // id ИЛИ название ме�
 
 $("taskLabel").textContent = taskId ? ("Задача №" + taskId) : "Задача не указана в URL";
 const liveReady = !!(CONFIG.TOKEN && taskId);
-$("modeBadge").textContent = liveReady ? "LIVE" : "ДЕМО";
-$("modeBadge").className = "badge " + (liveReady ? "live" : "demo");
 $("verBadge").textContent = "v" + APP_VERSION;
 
 const api = (path, body) => fetch(CONFIG.BASE + path, {
@@ -252,12 +279,44 @@ function parseMove(name){
   return { num: m ? m[1] : "", from: (a[0] || "").trim(), to: (a[1] || "").trim() };
 }
 function setHeader(name){
+  if (MODE === "ship"){
+    const m = String(name || "").match(/Отгрузк[аи]\s*№?\s*(\d+)/i);
+    if (m) document.querySelector("header h1").innerHTML = "Отгрузка №<b>" + esc(m[1]) + "</b>";
+    $("taskLabel").innerHTML = "клиенту <b>" + esc(SHIP_CTX.contactName || "— не указан —") + "</b> · только «Готовое»";
+    return;
+  }
   const p = parseMove(name);
   if (!p.num && !p.from && !p.to) return;
   if (p.num) document.querySelector("header h1").innerHTML = "Перемещение №<b>" + esc(p.num) + "</b>";
   if (p.from || p.to) $("taskLabel").innerHTML = "из <b>" + esc(p.from) + "</b> в <b>" + esc(p.to) + "</b>";
 }
 
+// окно загрузки: шаги с галочками, у шага — счётчик «n из m» (если известен) или просто «n загружено»
+const LD = {
+  steps: [], t0: 0, timer: null,
+  show(){ this.t0 = performance.now(); $("ldOv").style.display = "flex";
+    this.timer = setInterval(() => { $("ldTime").textContent = Math.round((performance.now()-this.t0)/1000) + " с"; }, 500); },
+  hide(){ clearInterval(this.timer); $("ldOv").style.display = "none"; },
+  add(id, label){ if (!this.steps.find(x => x.id === id)){ this.steps.push({ id, label, st: "wait", dt: "" }); this.draw(); } },
+  set(id, st, dt, done, total){
+    const x = this.steps.find(y => y.id === id); if (!x) return;
+    x.st = st; x.dt = dt || ""; x.done = done; x.total = total; this.draw();
+  },
+  draw(){
+    $("ldSteps").innerHTML = this.steps.map(x =>
+      `<li class="${x.st}"><span class="ic">${x.st === "done" ? "✓" : x.st === "run" ? "●" : "○"}</span><span>${esc(x.label)}</span><span class="dt">${esc(x.dt)}</span></li>`
+    ).join("");
+    const run = this.steps.find(x => x.st === "run");
+    const bar = $("ldBar");
+    if (run && run.total){ bar.className = "ld-bar"; bar.firstElementChild.style.width = Math.round(100 * run.done / run.total) + "%"; }
+    else { bar.className = "ld-bar ind"; bar.firstElementChild.style.width = ""; }
+    const left = this.steps.filter(x => x.st !== "done").length;
+    $("ldHint").textContent = left ? "Осталось шагов: " + left : "Почти готово";
+  }
+};
+
+let MODE = "move";           // "move" | "ship" — определяется по шаблону задачи
+let SHIP_CTX = { contactId: "", contactName: "", note: "" };
 let ITEMS = [];              // { key, taskId, name, qty, _ship, _sel, dealId, dealName }
 let existingEntryKeys = [];  // ключи уже добавленных на задачу записей 4040 (для затирания по «Готово»)
 
@@ -265,7 +324,13 @@ let existingEntryKeys = [];  // ключи уже добавленных на з
 // Матчим по taskId напрямую через поле 18098 (Task) — справочник 7090 для этого не нужен.
 async function loadExistingRaw(){
   if (!liveReady) return { taskName: "", rows: [] };
-  const d = await apiGET(`/task/${encodeURIComponent(taskId)}?fields=id,name,dataTags`);
+  const d = await apiGET(`/task/${encodeURIComponent(taskId)}?fields=id,name,template,counterparty,dataTags`);
+  if (((d.task || {}).template || {}).id === CONFIG.TPL_SHIPMENT){
+    MODE = "ship";
+    const cp = (d.task || {}).counterparty || {};
+    SHIP_CTX.contactId = cp.id ? String(cp.id) : "";
+    SHIP_CTX.contactName = cp.name || "";
+  }
   const dtRows = (((d.task || {}).dataTags) || [])
     .filter(r => (r.dataTag || {}).id === CONFIG.WRITE_DATATAG_ID && r.key);
   existingEntryKeys = dtRows.map(r => r.key);
@@ -325,10 +390,44 @@ async function loadMovementForLocation(locationId){
     pages.forEach(d => { if (d.result !== "success") throw new Error(d.error || "ошибка чтения аналитики"); });
     const rowsPerPage = pages.map(d => d.dataTagEntries || []);
     rowsPerPage.forEach(rows => out.push(...rows));
+    LD.set("move", "run", out.length + " записей", 0, 0);
     offset += BATCH * PAGE;
     if (rowsPerPage[rowsPerPage.length - 1].length < PAGE) break;   // последняя страница круга неполная — дальше пусто
   }
   return out;
+}
+
+// Режим «Отгрузка»: оставляем только строки по сделкам контрагента задачи и только изделия в состоянии «Готовое».
+// «Без сделки» отбрасываем — у них нет контрагента, отгрузить клиенту их нельзя.
+async function filterForShipment(rows){
+  const pool = async (ids, fn, stepId, n = 8) => {   // ограниченная параллельность + прогресс шага
+    const out = new Map(); const q = [...ids]; const total = q.length;
+    LD.set(stepId, "run", "0 из " + total, 0, total);
+    await Promise.all(Array.from({ length: Math.min(n, q.length) }, async () => {
+      while (q.length){
+        const id = q.shift(); out.set(id, await fn(id));
+        LD.set(stepId, "run", out.size + " из " + total, out.size, total);
+      }
+    }));
+    LD.set(stepId, "done", total + " из " + total, total, total);
+    return out;
+  };
+  const dealRows = rows.filter(x => x.dealId !== "none");
+  const dealIds = [...new Set(dealRows.map(x => x.dealId))];
+  LD.add("deals", "Проверяем контрагентов сделок"); LD.add("state", "Проверяем состояние изделий");
+  const contractors = await pool(dealIds, async id => {
+    const d = await apiGET(`/task/${id}?fields=id,${CONFIG.F_DEAL_CONTRACTOR}`);
+    const v = (((d.task || {}).customFieldData) || []).find(c => c.field.id === CONFIG.F_DEAL_CONTRACTOR);
+    return v && v.value && v.value.id ? String(v.value.id) : "";
+  }, "deals");
+  const mine = dealRows.filter(x => contractors.get(x.dealId) === SHIP_CTX.contactId);
+  const prodIds = [...new Set(mine.map(x => x.taskId))];
+  const states = await pool(prodIds, async id => {
+    const d = await apiGET(`/task/${id}?fields=id,${CONFIG.F_PRODUCT_STATE}`);
+    const v = (((d.task || {}).customFieldData) || []).find(c => c.field.id === CONFIG.F_PRODUCT_STATE);
+    return v ? String(v.stringValue) : "";
+  }, "state");
+  return mine.filter(x => states.get(x.taskId) === CONFIG.STATE_READY);
 }
 
 // Записи движения -> список для отбора: по каждой (задаче-изделию × сделке) — доступное количество.
@@ -603,18 +702,24 @@ $("go").addEventListener("click", async () => {
 // старт
 (async () => {
   const __t0 = performance.now();
+  LD.show(); LD.add("task", "Читаем задачу"); LD.add("move", "Загружаем остатки по цеху");
+  LD.set("task", "run"); LD.set("move", "run", "0 записей", 0, 0);
   try{
     if (!forcedStore){ $("state").textContent = "Не указано место (?store=) — для этого источника обязательно"; return; }
     const locId = await resolveLocationId(forcedStore);
     if (!locId){ $("state").textContent = "Место не найдено: " + forcedStore; return; }
 
     const [entries, existing] = await Promise.all([
-      loadMovementForLocation(locId),
-      loadExistingRaw()
+      loadMovementForLocation(locId).then(r => { LD.set("move", "done", r.length + " записей"); return r; }),
+      loadExistingRaw().then(r => { LD.set("task", "done"); return r; })
     ]);
     setHeader(existing.taskName);
 
     ITEMS = aggregate(entries);
+    if (MODE === "ship"){
+      if (!SHIP_CTX.contactId){ $("state").textContent = "В задаче не указан контрагент — отгрузку отобрать нельзя"; return; }
+      ITEMS = await filterForShipment(ITEMS);
+    }
     // пред-отметка: сопоставляем уже добавленные записи 4040 с текущими строками.
     // Приоритет: точное совпадение (задача + сделка) -> совпадение по задаче и количеству -> первая попавшаяся с этой задачей.
     existing.rows.forEach(r => {
@@ -628,13 +733,15 @@ $("go").addEventListener("click", async () => {
     $("msDeal").style.display = "flex";
     $("toolbar").style.display = "flex";
     $("colhead").style.display = "flex";
-    if (!ITEMS.length){ $("state").textContent = "Нет изделий в наличии по этому месту"; }
+    if (!ITEMS.length){ $("state").textContent = MODE === "ship"
+      ? "Нет готовых изделий по сделкам «" + SHIP_CTX.contactName + "» в этом цехе"
+      : "Нет изделий в наличии по этому месту"; }
     render();
     $("perf").textContent = "Записей движения: " + entries.length + " · изделий: " + ITEMS.length + " · загрузка: " + Math.round(performance.now()-__t0) + " мс";
   }catch(err){
     $("state").textContent = "Ошибка загрузки: " + err.message;
     reportError("загрузка формы", err);
-  }
+  }finally{ LD.hide(); }
 })();
 </script>
 </body>

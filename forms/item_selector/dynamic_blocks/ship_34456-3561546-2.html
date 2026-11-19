@@ -1,0 +1,9 @@
+<p><br><span style="font-size:12px; text-align:start"><span style="color:#808080"><span style="display:inline !important"><span style="font-family:&quot;Planfix Exo 2&quot;,arial,sans-serif"><span style="font-style:normal"><span style="font-variant-ligatures:normal"><span style="font-weight:400"><span style="text-decoration-color:initial"><span style="text-decoration-style:initial"><span style="text-decoration-thickness:initial">Инструкция отправителю <strong>{{Задача.Исполнитель}}</strong></span></span></span></span></span></span></span></span></span></span></p>
+<p>👉 Нажмите <a href="https://sam-nic.github.io/whb/forms/item_selector/open.html?task={{Задача.Номер}}&amp;store={{Задача.Место загрузки.Место хранения.Идентификатор}}&amp;w=0.5&amp;h=0.8" style="display:inline-block;margin:2px 4px 2px 0;padding:2px 10px;color:#ffffff;background:#5f8ac6;border-radius:6px;text-decoration:none;font-size:12.5px;line-height:1.5;white-space:nowrap">Отобрать</a> для отбора изделий на отгрузку конечному покупателю</p>
+<p>💡<small style="color: #999999"> При необходимости откорректируйте аналитику <strong>Отгружаемые товары</strong></small> <a href="https://whb.planfix.ru/file/1152172">скрин</a><span style="display: none">&nbsp;</span></p>
+<p><span style="display: none">&nbsp;</span><br>👉 Нажмите <strong>Отгружено</strong></p>
+<p>%%$ЕСЛИ()$%%</p>
+<p>👉 Нажмите <strong>Отобрать изделия</strong> для автоматического отбора изделий готовых из {{Задача.Место загрузки.Html-link}} к отгрузке в {{Задача.Место выгрузки.Html-link}}</p>
+<p><small style="color: #999999"> ↪ Работает для изделий созданных по новому шаблону <strong>Заявка 2.0.</strong></small></p>
+<p><br>💡 Отчёт <a href="https://whb.planfix.ru/?action=report&amp;task={{Задача.Место загрузки.Идентификатор}}&amp;run=1&amp;id=162930">Очередь на отгрузку</a> из {{Задача.Место загрузки.Html-link}}</p>
+<p>%%$КОНЕЦБЛОКА$%%</p>
