@@ -157,7 +157,7 @@
   <div class="toolbar" id="toolbar" style="display:none">
     <button class="link" id="toggleAll">Выбрать все</button>
     <button class="link danger" id="clearAll" style="display:none">Очистить все</button>
-    <span class="hint">Shift — выбрать диапазон</span>
+    <span class="hint">Shift — выбрать диапазон · клик по сделке — выбрать или снять все её изделия</span>
     <span class="count" id="counter">Выбрано: 0</span>
   </div>
 
@@ -188,7 +188,7 @@
 /* ============================================================
    НАСТРОЙКИ
    ============================================================ */
-const APP_VERSION = "2.1.2 · 19.11.2026";
+const APP_VERSION = "041226.1";   // ДДММГГ.N, N — с 1 на каждую дату
 
 const CONFIG = {
   BASE:  "https://whb.planfix.ru/rest",
@@ -217,7 +217,13 @@ const CONFIG = {
   TPL_SHIPMENT: 21834,      // шаблон «Отгрузка»
   F_PRODUCT_STATE: 85840,   // Изделие.Состояние (справочник 7112)
   STATE_READY: "3",         // запись 3 = «Готовое»
-  F_DEAL_CONTRACTOR: 85674  // Сделка.Контрагент сделки (Contact)
+  F_DEAL_CONTRACTOR: 85674, // Сделка.Контрагент сделки (Contact)
+
+  // шаблон «Задание на перемещение»: маршрут берём из полей задачи, а не из названия
+  TPL_MOVE_ORDER: 52494,
+  F_ORDER_NUM: 86022,       // Задание # (Number)
+  F_PLACE_FROM: 85742,      // Место загрузки (Task)
+  F_PLACE_TO: 85744         // Место выгрузки (Task)
 };
 
 /* ============================================================
@@ -230,7 +236,7 @@ const forcedStore = qs.get("store") || "";   // id ИЛИ название ме�
 
 $("taskLabel").textContent = taskId ? ("Задача №" + taskId) : "Задача не указана в URL";
 const liveReady = !!(CONFIG.TOKEN && taskId);
-$("verBadge").textContent = "v" + APP_VERSION;
+$("verBadge").textContent = "v." + APP_VERSION;
 
 const api = (path, body) => fetch(CONFIG.BASE + path, {
   method: "POST",
@@ -285,6 +291,11 @@ function setHeader(name){
     $("taskLabel").innerHTML = "клиенту <b>" + esc(SHIP_CTX.contactName || "— не указан —") + "</b> · только «Готовое»";
     return;
   }
+  if (ORDER_CTX){
+    $("ttl").innerHTML = "Задание на перемещение" + (ORDER_CTX.num ? " №<b>" + esc(ORDER_CTX.num) + "</b>" : "");
+    $("taskLabel").innerHTML = "из <b>" + esc(ORDER_CTX.from || "— не указано —") + "</b> в <b>" + esc(ORDER_CTX.to || "— не указано —") + "</b>";
+    return;
+  }
   const p = parseMove(name);
   if (!p.num && !p.from && !p.to) return;
   if (p.num) $("ttl").innerHTML = "Перемещение №<b>" + esc(p.num) + "</b>";
@@ -317,6 +328,7 @@ const LD = {
 
 let MODE = "move";           // "move" | "ship" — определяется по шаблону задачи
 let SHIP_CTX = { contactId: "", contactName: "", note: "" };
+let ORDER_CTX = null;        // { num, from, to } — только для шаблона «Задание на перемещение»
 let ITEMS = [];              // { key, taskId, name, qty, _ship, _sel, dealId, dealName }
 let existingEntryKeys = [];  // ключи уже добавленных на задачу записей 4040 (для затирания по «Готово»)
 
@@ -324,12 +336,20 @@ let existingEntryKeys = [];  // ключи уже добавленных на з
 // Матчим по taskId напрямую через поле 18098 (Task) — справочник 7090 для этого не нужен.
 async function loadExistingRaw(){
   if (!liveReady) return { taskName: "", rows: [] };
-  const d = await apiGET(`/task/${encodeURIComponent(taskId)}?fields=id,name,template,counterparty,dataTags`);
+  const d = await apiGET(`/task/${encodeURIComponent(taskId)}?fields=id,name,template,counterparty,dataTags,${CONFIG.F_ORDER_NUM},${CONFIG.F_PLACE_FROM},${CONFIG.F_PLACE_TO}`);
   if (((d.task || {}).template || {}).id === CONFIG.TPL_SHIPMENT){
     MODE = "ship";
     const cp = (d.task || {}).counterparty || {};
     SHIP_CTX.contactId = cp.id ? String(cp.id) : "";
     SHIP_CTX.contactName = cp.name || "";
+  }
+  if (((d.task || {}).template || {}).id === CONFIG.TPL_MOVE_ORDER){
+    const t = d.task, num = cf(t, CONFIG.F_ORDER_NUM).value;
+    ORDER_CTX = {
+      num:  num ? String(Math.round(num)) : "",
+      from: (cf(t, CONFIG.F_PLACE_FROM).value || {}).name || "",
+      to:   (cf(t, CONFIG.F_PLACE_TO).value || {}).name || ""
+    };
   }
   const dtRows = (((d.task || {}).dataTags) || [])
     .filter(r => (r.dataTag || {}).id === CONFIG.WRITE_DATATAG_ID && r.key);
